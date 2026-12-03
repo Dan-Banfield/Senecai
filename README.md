@@ -4,7 +4,7 @@
 
 **Old crafts. New hands.**
 
-An interactive 3D atlas of traditional crafts and a real-time robotic hand teleoperation studio, built for **Junction 2026 (Rokoko Track)**.
+Motion capture and robotic hands for preserving traditional crafts, built for **Junction 2026 (Rokoko Track)**.
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-senecai--demo.vercel.app-2f6b3a?style=flat-square)](https://senecai-demo.vercel.app)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -18,39 +18,45 @@ An interactive 3D atlas of traditional crafts and a real-time robotic hand teleo
 
 </div>
 
-## Overview
+## Why we built Senecai
 
-Senecai explores how motion capture and dexterous robotic hands can record, replay, and teach physical craft traditions. Visitors start on a 3D parchment atlas pinning 335 traditional crafts and instruments across five regions, then step into a playable **12-hole Alto C Ocarina** stage where their hand movements drive dual 6-DoF Inspire RH56-style robot hands in real time.
+Hundreds of traditional crafts and niche musical instruments survive only in the muscle memory of a shrinking number of living masters. Video shows what a performance looks like from the outside, and books explain the theory, yet neither preserves the exact finger placement, curl, and timing that actually make a craft work. When a master stops teaching, that physical knowledge disappears with them.
 
-Every input source (Rokoko Smartgloves, an offline MediaPipe webcam emulator, or keyboard and mouse) compiles down to the same **Rokoko JSON v3** frame format. Downstream retargeting, 3D rendering, audio synthesis, take recording, and hardware streaming work identically regardless of whether real motion-capture gloves are attached.
+Senecai is built to preserve that movement permanently. A skilled practitioner puts on Rokoko Smartgloves and performs their craft as they normally would. Their exact hand movements appear live on robotic hands on screen, where they can calibrate the fit, review the take, and refine it until it matches the real technique. Once recorded, that performance is saved as reusable 3D hand motion, so future generations can inspect it from any angle on screen or replay it directly on physical robot hands to learn the craft firsthand.
 
-## Playable craft: 12-hole Alto C Ocarina
+We built Senecai over a weekend for **Junction 2026 (Rokoko Track)** as our submission for the European tech renaissance.
+
+## From master to learner
+
+### 1. A living atlas of traditional crafts
+
+Visitors start on an interactive 3D parchment globe pinning **335 traditional crafts and instruments** across five regions, from European clay flutes to regional string instruments and handcrafts. Playable crafts open straight into an interactive 3D stage; the rest map the broader archive Senecai is designed to grow into as more masters record their techniques.
+
+### 2. Capture, preview, and refine on the 12-hole Alto C Ocarina
 
 <img src="docs/media/ocarina-stage.png" alt="Playable 12-hole Alto C Ocarina 3D stage with dual articulated Inspire robot hands, fingering HUD, and playback controls" width="100%" />
 
-- **Dual 3D robot hands:** Articulated left and right Inspire RH56-style hands position over a 3D STL ocarina (`React Three Fiber` + `Three.js`) with switchable Front, Top, and Side camera presets.
-- **Acoustic and physical fingering:** Covered fingertip holes map through a 12-hole Alto C fingering table (`C5` to `F6`) to a Web Audio synthesizer, gated by live microphone blow detection with configurable sensitivity and noise floor.
-- **Guided lessons and calibration:** Includes an interactive hole-calibration wizard, a 6-second open/fist hand calibration pass, and timed songs with adjustable playback speed (`0.5x` to `2.0x`).
+Our first playable craft is the **12-hole Alto C Ocarina**, developed in Budrio, Italy in 1853. Its pitch depends on how cleanly every fingertip seals its hole, which makes it an honest test of fine finger capture and retargeting.
 
-## Song market and deterministic replay
+A performer wears Rokoko Smartgloves (or tests the workflow immediately using a webcam or keyboard), runs a 6-second open/fist hand calibration and an interactive hole-calibration wizard, and sees dual articulated Inspire RH56-style robot hands mirror their fingers live over a 3D STL ocarina. Covered holes map through the 12-hole fingering table (`C5` to `F6`) to a Web Audio synthesiser gated by live microphone breath detection, so notes sound only when the player actually blows. Switchable Front, Top, and Side camera views let performers verify finger alignment and let learners study every movement up close, while timed lessons (`0.5x` to `2.0x`) turn recorded takes into guided practice.
+
+### 3. Preserve and share in the Song Market
 
 <img src="docs/media/song-market.png" alt="Senecai Song Market modal listing built-in and community ocarina takes" width="100%" />
 
-Recorded takes capture synchronized 60fps hand kinematics, hole states, sounding MIDI notes, and `0..1000` Inspire motor targets. Any take from the Song Market (12 built-in public-domain melodies plus user-published recordings) replays on the 3D robot hands, plays audio, and streams motor commands to the hardware bridge identically to live teleoperation.
+Every saved take records synchronised 60fps hand kinematics, hole coverage, sounding notes, and `0..1000` physical robot motor targets. Performers can publish takes to the **Song Market** alongside 12 built-in public-domain melodies. Anyone can preview a song, download it into guided lesson mode, or hit Play to watch the 3D robot hands perform the exact recorded movements while streaming the same motor commands to real hardware.
 
-Storage sits behind an async `SongStorage` interface (`web/src/crafts/ocarina/market/`). When `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are configured, uploads sync to Supabase with anonymous auth and Row Level Security (`supabase/migrations/`); otherwise the app falls back to browser IndexedDB with zero setup.
-
-## System architecture
+## Under the hood
 
 <img src="docs/media/architecture.png" alt="Senecai unified motion-to-robot pipeline architecture diagram" width="100%" />
 
 ### Engineering decisions
 
-1. **Unified frame contract:** `web/src/rokoko/build.ts` converts MediaPipe landmarks and keyboard state via forward kinematics into Rokoko Studio JSON v3 frames, while `bridge/src/` converts Rokoko Device SDK RGMP v2 (OpenXR joints) into the same JSON v3 schema. No code downstream of `parseFrame()` branches on the input device.
-2. **Zero-re-render 60fps hot path:** `web/src/input/pipeline.ts` separates per-frame hand pose data into a mutable `live` store read inside Three.js `useFrame` loops, keeping Zustand strictly for slow UI state (source selection, settings, calibration). Hardware and camera streams activate only while a mounted view holds an input demand via `useInputDemand()`.
-3. **Fault-tolerant glove bridge:** `bridge/src/index.js` listens simultaneously for Rokoko Studio UDP (`:14043`) and Rokoko Device SDK TCP (`:12277`). `bridge/src/arbiter.js` automatically fails over if the active source stops sending hand data for 500 ms, and malformed datagrams are dropped without crashing connected browser clients.
-4. **Calibrated 6-DoF retargeting:** `web/src/robot/retarget.ts` sums per-finger flexion and normalizes it against each user's open-hand and fist calibration before emitting `0..1000` Inspire RH56 angles (`toInspireAngles`) to both the 3D stage and `bridge/src/robot-output.js`.
-5. **Automated test coverage:** 31 unit test files across `web` (`vitest`) and `bridge` (`node:test`) verify retargeting math, ocarina fingering, deterministic seed generation, globe geo/hit testing, RGMP/LZ4 decoding, and bridge arbitration.
+1. **One frame format for every device:** `web/src/rokoko/build.ts` converts MediaPipe webcam landmarks and keyboard input via forward kinematics into Rokoko Studio **JSON v3** frames, while `bridge/src/` converts Rokoko Device SDK RGMP v2 (OpenXR joints) into the same schema. Nothing downstream of `parseFrame()` branches on the input source, so hardware and browser demos share the exact same pipeline.
+2. **Zero-re-render 60fps hot path:** `web/src/input/pipeline.ts` splits per-frame pose data into a mutable `live` store read inside React Three Fiber `useFrame` loops, leaving Zustand solely for slow UI state (source choice, settings, calibration). Cameras, tracking, and bridge connections start only while a mounted view holds an input demand via `useInputDemand()`.
+3. **Fault-tolerant hardware bridge:** `bridge/src/index.js` listens for Rokoko Studio UDP (`:14043`) and Rokoko Device SDK TCP (`:12277`) at the same time. `bridge/src/arbiter.js` automatically fails over if the active stream stops sending hand data for 500 ms, and malformed datagrams are dropped without taking down connected browser sessions.
+4. **Calibrated 6-DoF robotic retargeting:** `web/src/robot/retarget.ts` sums each finger's flexion and normalises it against the user's open-hand and fist calibration, emitting `0..1000` Inspire RH56 motor angles (`toInspireAngles`) to both the 3D stage and `bridge/src/robot-output.js`.
+5. **Swappable storage and test coverage:** The Song Market sits behind an async `SongStorage` seam (`web/src/crafts/ocarina/market/`), using Supabase (anonymous auth + Row Level Security in `supabase/migrations/`) when configured and falling back to browser IndexedDB otherwise. 31 unit test files across `web` (`vitest`) and `bridge` (`node:test`) cover retargeting math, ocarina fingering, deterministic seed generation, globe geo/hit-testing, RGMP/LZ4 decoding, and bridge arbitration.
 
 ## Quick start
 
